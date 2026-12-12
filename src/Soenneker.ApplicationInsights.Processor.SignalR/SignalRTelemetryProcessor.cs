@@ -35,14 +35,14 @@ public sealed class SignalRTelemetryProcessor : IStartupFilter
         ArgumentNullException.ThrowIfNull(next);
         return app =>
         {
-            app.Use(async (context, continuation) =>
+            app.Use((context, continuation) =>
             {
                 if (ShouldSuppress(context) && context.Features.Get<IHttpActivityFeature>()?.Activity is { } activity)
                 {
                     activity.IsAllDataRequested = false;
                     activity.ActivityTraceFlags &= ~ActivityTraceFlags.Recorded;
                 }
-                await continuation(context);
+                return continuation(context);
             });
             next(app);
         };
@@ -52,9 +52,16 @@ public sealed class SignalRTelemetryProcessor : IStartupFilter
     {
         if (!_suppress) return false;
         PathString path = context.Request.Path;
-        if (!_prefixes.Any(prefix => path.StartsWithSegments(prefix, StringComparison.OrdinalIgnoreCase))) return false;
-        string? endpoint = path.Value?.TrimEnd('/');
-        return !((_preserveNegotiation && endpoint?.EndsWith("/negotiate", StringComparison.OrdinalIgnoreCase) == true) ||
-            (_preserveAuthenticationRefresh && endpoint?.EndsWith("/refresh", StringComparison.OrdinalIgnoreCase) == true));
+        foreach (PathString prefix in _prefixes)
+        {
+            if (!path.StartsWithSegments(prefix, StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            ReadOnlySpan<char> endpoint = path.Value.AsSpan().TrimEnd('/');
+            return !((_preserveNegotiation && endpoint.EndsWith("/negotiate", StringComparison.OrdinalIgnoreCase)) ||
+                     (_preserveAuthenticationRefresh && endpoint.EndsWith("/refresh", StringComparison.OrdinalIgnoreCase)));
+        }
+
+        return false;
     }
 }
