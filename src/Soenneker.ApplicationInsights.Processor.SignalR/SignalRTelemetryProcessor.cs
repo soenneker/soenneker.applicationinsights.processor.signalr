@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Options;
 using Microsoft.AspNetCore.Builder;
@@ -26,13 +25,24 @@ public sealed class SignalRTelemetryProcessor : IStartupFilter
         _preserveNegotiation = value.PreserveNegotiation;
         _preserveAuthenticationRefresh = value.PreserveAuthenticationRefresh;
         _prefixes = (PathString[])(value.HubPathPrefixes ?? throw new ArgumentException("Hub path prefixes are required.")).Clone();
-        if (_prefixes.Any(prefix => !prefix.HasValue || prefix.Value == "/"))
-            throw new ArgumentException("Hub prefixes must be non-root paths.");
+        foreach (PathString prefix in _prefixes)
+        {
+            if (!prefix.HasValue || prefix.Value == "/")
+                throw new ArgumentException("Hub prefixes must be non-root paths.");
+        }
     }
 
     public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next)
     {
         ArgumentNullException.ThrowIfNull(next);
+        if (!_suppress || _prefixes.Length == 0)
+            return next;
+
+        return ConfigureSuppression(next);
+    }
+
+    private Action<IApplicationBuilder> ConfigureSuppression(Action<IApplicationBuilder> next)
+    {
         return app =>
         {
             app.Use((context, continuation) =>
@@ -50,7 +60,6 @@ public sealed class SignalRTelemetryProcessor : IStartupFilter
 
     private bool ShouldSuppress(HttpContext context)
     {
-        if (!_suppress) return false;
         PathString path = context.Request.Path;
         foreach (PathString prefix in _prefixes)
         {

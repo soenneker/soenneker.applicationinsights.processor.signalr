@@ -50,4 +50,13 @@ public sealed class SignalRTelemetryProcessorTests
         await Assert.That(activity.Recorded).IsFalse();
         await Assert.That(activity.IsAllDataRequested).IsFalse();
     }
+
+    [Test]
+    public void Disabled_processor_returns_the_existing_pipeline()
+    {
+        var processor = new SignalRTelemetryProcessor();
+        System.Action<IApplicationBuilder> next = static _ => { };
+        if (!ReferenceEquals(next, processor.Configure(next)))
+            throw new System.InvalidOperationException();
+    }
 }
